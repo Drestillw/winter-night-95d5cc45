@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; media-src blob: data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Зимняя открытка</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fff4dc;background:#0b1129;font-family:-apple-system,system-ui,sans-serif}
+article{min-height:100vh;min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:20px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 70%,#1d3056,transparent 70%)}
+svg{width:64px;color:#ffd595;filter:drop-shadow(0 0 15px #fdbe7766);animation:glow 1.5s ease-in-out infinite alternate}
+@keyframes glow{to{opacity:.6;transform:translateY(-5px)}}
+p{margin:0;font:italic 1.35rem/1.5 Georgia,serif}
+button{color:#101834;background:#ffddad;border:0;border-radius:22px;padding:14px 26px;font:600 1rem system-ui;cursor:pointer}
+</style></head>
+<body><article>
+<svg viewBox="0 0 13 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 1h3v1h1v1h1V2h1V1h3v1h1v1h1v3h-1v1h-1v1h-1v1H9v1H8v1H7v1H6v-1H5v-1H4V9H3V8H2V7H1V6H0V3h1V2h1z"/></svg>
+<p role="status">Открываем подарок…</p>
+<button type="button" hidden>Ещё раз</button></article>
+<script>
+(async()=>{
+ 'use strict'
+ const msg=document.querySelector('p'),again=document.querySelector('button')
+ const incomplete='Открой полную ссылку из сообщения.'
+ const code=location.hash?location.hash.slice(1):history.state?.ticket
+ if(location.hash)history.replaceState(null,'',location.pathname)
+ if(!/^[a-zA-Z0-9_-]{43}$/.test(code||'')){msg.textContent=incomplete;return}
+ if(!window.crypto?.subtle){msg.textContent='Открой ссылку в Safari.';return}
+ const encoded=code.replace(/-/g,'+').replace(/_/g,'/')+'='
+ const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)),{name:'AES-GCM'},false,['decrypt'])
+ const unseal=(name,buf)=>crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(buf,0,12),additionalData:new TextEncoder().encode(name)},key,new Uint8Array(buf,12))
+ async function enter(){
+   again.hidden=true
+   msg.textContent='Открываем подарок…'
+   const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),24000)
+   try{
+     const r=await fetch('snow0.bin',{signal:ctrl.signal,credentials:'omit',redirect:'error'})
+     if(!r.ok)throw Error('offline')
+     const buf=await r.arrayBuffer()
+     const html=new TextDecoder().decode(await unseal('snow0.bin',buf))
+     history.replaceState({ticket:code},'',location.pathname)
+     const doc=new DOMParser().parseFromString(html,'text/html')
+     const codeblocks=Array.from([...doc.scripts],s=>{s.remove();return s.textContent})
+     document.title=doc.title
+     document.querySelector('style').textContent=doc.querySelector('style').textContent
+     document.body.replaceWith(document.adoptNode(doc.body))
+     window.openParcel=unseal
+     for(const source of codeblocks){
+       const el=document.createElement('script')
+       el.textContent=source;document.body.appendChild(el)
+     }
+   }catch(e){
+     if(e.name==='OperationError'){msg.textContent=incomplete;return}
+     msg.textContent='Связь прервалась. Попробуем ещё раз?'
+     again.hidden=false
+   }finally{clearTimeout(timeout)}
+ }
+ again.onclick=enter
+ await enter()
+})()
+</script></body></html>
